@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { RealtimeCandleChart, type IndicatorPrefs } from "@/components/realtime-candle-chart"
+import { RealtimeCandleChart, type IndicatorPrefs, type StopsPatch } from "@/components/realtime-candle-chart"
 import type { Trade } from "@/lib/api"
 import {
   ATEN_CORE_SYMBOLS,
@@ -48,6 +48,7 @@ import {
   pairToBinanceSymbol,
   PAPER_CHANGE_EVENT,
   paperOpenTrade,
+  paperSetStops,
 } from "@/lib/paper-bot"
 
 // 切周期秒出图：按 市场:币种:周期 缓存 K 线，先显示缓存再后台刷新
@@ -409,6 +410,19 @@ export function ChartPage() {
     }
   }
 
+  const changeStops = (t: Trade, patch: StopsPatch) => {
+    if (displayPrice == null) return false
+    try {
+      paperSetStops(market, t.trade_id, patch, displayPrice)
+      const [k, v] = Object.entries(patch)[0]
+      toast.success(`${k === "take_profit_abs" ? "止盈" : "止损"}已设为 ${price(v as number)}`)
+      return true
+    } catch (e) {
+      toast.error((e as Error).message)
+      return false
+    }
+  }
+
   const fillRecommendedStake = () => {
     const equity = paperBot.cash + paperBot.openTrades.reduce((a, t) => a + t.stake_amount, 0)
     const wt = quant?.targetWeight ?? 0.08
@@ -660,6 +674,7 @@ export function ChartPage() {
                     liveBar={klineLoadedKey === klineKey ? liveBar : null}
                     indicators={indicators}
                     trades={symbolTrades}
+                    onStopsChange={changeStops}
                   />
                   {loading && (
                     <div className="absolute inset-0 grid place-items-center bg-background/40" aria-live="polite">
@@ -853,7 +868,7 @@ export function ChartPage() {
                 )}
               </div>
               <p className="text-[11px] text-muted-foreground">
-                成交后自动写入本地模拟机器人持仓，并在 K 线上标注成本线与止损线。
+                成交后在 K 线上标注成本线与止损线；拖动成本线可设止盈/止损，拖动止损、止盈线可改价。
               </p>
             </CardContent>
           </Card>

@@ -43,6 +43,7 @@ const EXIT_REASON: Record<string, string> = {
   emergency_exit: "紧急平仓",
   liquidation: "被交易所强制平仓",
   time_stop_72h: "72 小时超时退出",
+  take_profit: "触发止盈",
 }
 export const exitReason = (r: string | null | undefined) => (r ? (EXIT_REASON[r] ?? r) : "—")
 

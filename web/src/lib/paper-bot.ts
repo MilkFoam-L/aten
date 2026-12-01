@@ -217,13 +217,17 @@ export async function getPaperSnapshot(bot: BotId): Promise<Snapshot> {
     const pnl = gross - estFee
     const ratio = t.stake_amount > 0 ? pnl / t.stake_amount : 0
 
-    // 运行状态下检查止损
+    // 运行状态下检查止损 / 止盈
     const stopHit =
       b.state === "running" &&
       t.stop_loss_abs != null &&
       ((!t.is_short && cur <= t.stop_loss_abs) || (t.is_short && cur >= t.stop_loss_abs))
+    const tpHit =
+      b.state === "running" &&
+      t.take_profit_abs != null &&
+      ((!t.is_short && cur >= t.take_profit_abs) || (t.is_short && cur <= t.take_profit_abs))
 
-    if (stopHit) {
+    if (stopHit || tpHit) {
       b.cash += Math.max(0, t.stake_amount + pnl)
       b.closedTrades.unshift({
         ...t,
@@ -233,9 +237,9 @@ export async function getPaperSnapshot(bot: BotId): Promise<Snapshot> {
         close_timestamp: Date.now(),
         profit_abs: pnl,
         profit_ratio: ratio,
-        exit_reason: "stoploss_on_exchange",
+        exit_reason: stopHit ? "stoploss_on_exchange" : "take_profit",
       })
-      pushLog(b, "warn", `触发止损平仓 ${t.pair} @ ${cur}，盈亏 ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} USDT`)
+      pushLog(b, stopHit ? "warn" : "trade", `触发${stopHit ? "止损" : "止盈"}平仓 ${t.pair} @ ${cur}，盈亏 ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} USDT`)
       mutated = true
     } else {
       surviving.push({
@@ -395,6 +399,39 @@ export function paperOpenTrade(params: {
   )
   saveStore(store)
   return trade
+}
+
+/**
+ * 修改模拟持仓的止损 / 止盈（K 线上拖动价格线时调用）。传 null 表示取消。
+ * 校验：多单 止损 < 现价 < 止盈，空单相反，否则抛错不保存。
+ */
+export function paperSetStops(
+  bot: BotId,
+  tradeId: number,
+  patch: { stop_loss_abs?: number | null; take_profit_abs?: number | null },
+  currentPrice: number
+): Trade {
+  const store = loadStore()
+  const b = store[bot]
+  const t = b.openTrades.find((x) => x.trade_id === tradeId)
+  if (!t) throw new Error("未找到对应持仓")
+  const next = { ...t, ...patch }
+  const sl = next.stop_loss_abs
+  const tp = next.take_profit_abs
+  if (sl != null && (!(sl > 0) || (t.is_short ? sl <= currentPrice : sl >= currentPrice))) {
+    throw new Error(`止损价需${t.is_short ? "高于" : "低于"}现价 ${currentPrice}`)
+  }
+  if (tp != null && (!(tp > 0) || (t.is_short ? tp >= currentPrice : tp <= currentPrice))) {
+    throw new Error(`止盈价需${t.is_short ? "低于" : "高于"}现价 ${currentPrice}`)
+  }
+  b.openTrades = b.openTrades.map((x) => (x.trade_id === tradeId ? next : x))
+  pushLog(
+    b,
+    "info",
+    `调整 ${t.pair} 止损 ${sl != null ? sl.toPrecision(6) : "无"} / 止盈 ${tp != null ? tp.toPrecision(6) : "无"}`
+  )
+  saveStore(store)
+  return next
 }
 
 /** 模拟市价平仓 */

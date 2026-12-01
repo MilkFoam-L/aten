@@ -80,7 +80,8 @@ function Shell({ authed }: { authed: boolean }) {
             <ModeBadge authed={authed} />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
+        {/* K 线页铺满宽度，其余页面限宽便于阅读 */}
+        <main className={`mx-auto w-full p-4 sm:p-6 ${route === "chart" ? "max-w-none" : "max-w-[1440px]"}`}>
           <Suspense fallback={<Skeleton className="h-96 w-full" />}>
             <Page />
           </Suspense>

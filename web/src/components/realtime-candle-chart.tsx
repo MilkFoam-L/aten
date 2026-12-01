@@ -7,7 +7,9 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  type IPriceLine,
   type ISeriesApi,
+  type LogicalRange,
   type SeriesMarker,
   type Time,
   type UTCTimestamp,
@@ -51,6 +53,13 @@ type HudBar = {
   quoteVolume?: number
 }
 
+export type StopsPatch = { stop_loss_abs?: number | null; take_profit_abs?: number | null }
+type DragHandle = { line: IPriceLine; trade: Trade; kind: "entry" | "sl" | "tp"; price: number }
+const HIT_PX = 6
+
+/** 拖持仓成本线时按方向判定是止盈还是止损（与币安一致） */
+const kindFromEntry = (t: Trade, p: number): "sl" | "tp" => ((p > t.open_rate) !== t.is_short ? "tp" : "sl")
+
 function formatBarTime(sec: number) {
   return new Date(sec * 1000).toLocaleString("zh-CN", {
     year: "numeric",
@@ -67,12 +76,21 @@ export function RealtimeCandleChart({
   liveBar,
   indicators,
   trades = [],
+  onStopsChange,
 }: {
   bars: Ohlcv[]
   liveBar: Ohlcv | null
   indicators: IndicatorPrefs
   trades?: Trade[]
+  /** 拖动止盈/止损线松手时调用；返回 false 表示被拒绝，线回到原位 */
+  onStopsChange?: (trade: Trade, patch: StopsPatch) => boolean
 }) {
+  const onStopsRef = useRef(onStopsChange)
+  useEffect(() => {
+    onStopsRef.current = onStopsChange
+  })
+  // 同一组 K 线重建图表（拖完止损、指标开关）时保留用户的缩放与平移
+  const viewRef = useRef<{ key: string; range: LogicalRange | null }>({ key: "", range: null })
   const containerRef = useRef<HTMLDivElement>(null)
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null)
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null)
@@ -163,7 +181,9 @@ export function RealtimeCandleChart({
     )
     candleSeriesRef.current = candle
 
-    // 叠加当前币种的持仓成本线、止损线与开平仓箭头
+    // 叠加当前币种的持仓成本线、止损/止盈线与开平仓箭头
+    const handles: DragHandle[] = []
+    const warn = cssColor("--warn")
     if (trades.length > 0 && bars.length > 1) {
       const tfSec = Math.max(60, bars[1].time - bars[0].time)
       const first = bars[0].time
@@ -193,7 +213,7 @@ export function RealtimeCandleChart({
           }
         }
         if (t.is_open) {
-          candle.createPriceLine({
+          const entry = candle.createPriceLine({
             price: t.open_rate,
             color: t.is_short ? down : up,
             lineWidth: 1,
@@ -201,15 +221,28 @@ export function RealtimeCandleChart({
             axisLabelVisible: true,
             title: `${t.is_short ? "空仓" : "持仓"}成本`,
           })
+          handles.push({ line: entry, trade: t, kind: "entry", price: t.open_rate })
           if (t.stop_loss_abs) {
-            candle.createPriceLine({
+            const l = candle.createPriceLine({
               price: t.stop_loss_abs,
-              color: cssColor("--warn"),
+              color: warn,
               lineWidth: 1,
               lineStyle: LineStyle.Dotted,
               axisLabelVisible: true,
-              title: "止损线",
+              title: "止损",
             })
+            handles.push({ line: l, trade: t, kind: "sl", price: t.stop_loss_abs })
+          }
+          if (t.take_profit_abs) {
+            const l = candle.createPriceLine({
+              price: t.take_profit_abs,
+              color: up,
+              lineWidth: 1,
+              lineStyle: LineStyle.Dotted,
+              axisLabelVisible: true,
+              title: "止盈",
+            })
+            handles.push({ line: l, trade: t, kind: "tp", price: t.take_profit_abs })
           }
         }
       }
@@ -355,9 +388,85 @@ export function RealtimeCandleChart({
     })
     ro.observe(el)
 
-    chart.timeScale().fitContent()
+    const viewKey = `${bars[0].time}:${bars.length > 1 ? bars[1].time - bars[0].time : 0}`
+    if (viewRef.current.key === viewKey && viewRef.current.range) {
+      chart.timeScale().setVisibleLogicalRange(viewRef.current.range)
+    } else {
+      chart.timeScale().fitContent()
+    }
+
+    // 拖动价格线设置止盈止损：拖止损/止盈线改价，拖持仓成本线新建（向盈利方向为止盈，反向为止损）
+    let drag: { h: DragHandle; line: IPriceLine } | null = null
+    const yOf = (e: PointerEvent) => e.clientY - el.getBoundingClientRect().top
+    const hit = (y: number) =>
+      onStopsRef.current
+        ? handles.find((h) => {
+            const c = candle.priceToCoordinate(h.price)
+            return c != null && Math.abs(c - y) <= HIT_PX
+          })
+        : undefined
+    const kindOf = (d: { h: DragHandle }, p: number) => (d.h.kind === "entry" ? kindFromEntry(d.h.trade, p) : d.h.kind)
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return
+      const h = hit(yOf(e))
+      if (!h) return
+      // preventDefault 会吞掉后续兼容 mouse 事件，图表就不会跟着平移
+      e.preventDefault()
+      e.stopPropagation()
+      chart.applyOptions({ handleScroll: false, handleScale: false })
+      const line =
+        h.kind === "entry"
+          ? candle.createPriceLine({
+              price: h.price,
+              color: warn,
+              lineWidth: 1,
+              lineStyle: LineStyle.Dashed,
+              axisLabelVisible: true,
+              title: "",
+            })
+          : h.line
+      drag = { h, line }
+      el.setPointerCapture(e.pointerId)
+    }
+    const onMove = (e: PointerEvent) => {
+      const y = yOf(e)
+      if (!drag) {
+        el.style.cursor = hit(y) ? "ns-resize" : ""
+        return
+      }
+      const p = candle.coordinateToPrice(y)
+      if (p == null || !(p > 0)) return
+      const kind = kindOf(drag, p)
+      drag.line.applyOptions({ price: p, title: kind === "tp" ? "止盈" : "止损", color: kind === "tp" ? up : warn })
+    }
+    const onUp = () => {
+      if (!drag) return
+      const d = drag
+      drag = null
+      chart.applyOptions({ handleScroll: true, handleScale: true })
+      const p = d.line.options().price
+      const kind = kindOf(d, p)
+      const moved = Math.abs(p - d.h.price) > d.h.price * 1e-4
+      const ok =
+        moved &&
+        (onStopsRef.current?.(d.h.trade, kind === "tp" ? { take_profit_abs: p } : { stop_loss_abs: p }) ?? false)
+      if (!ok) {
+        if (d.h.kind === "entry") candle.removePriceLine(d.line)
+        else d.line.applyOptions({ price: d.h.price })
+      }
+    }
+    el.addEventListener("pointerdown", onDown, true)
+    el.addEventListener("pointermove", onMove)
+    el.addEventListener("pointerup", onUp)
+    el.addEventListener("pointercancel", onUp)
 
     return () => {
+      el.removeEventListener("pointerdown", onDown, true)
+      el.removeEventListener("pointermove", onMove)
+      el.removeEventListener("pointerup", onUp)
+      el.removeEventListener("pointercancel", onUp)
+      el.style.cursor = ""
+      viewRef.current = { key: viewKey, range: chart.timeScale().getVisibleLogicalRange() }
       ro.disconnect()
       candleSeriesRef.current = null
       volumeSeriesRef.current = null

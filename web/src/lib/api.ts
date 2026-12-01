@@ -91,6 +91,8 @@ export type Trade = {
   profit_ratio: number | null
   profit_abs: number | null
   stop_loss_abs: number | null
+  /** 仅本地模拟引擎使用：止盈价 */
+  take_profit_abs?: number | null
   liquidation_price: number | null
   enter_tag: string | null
   exit_reason: string | null
