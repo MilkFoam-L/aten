@@ -15,12 +15,24 @@ from datetime import datetime
 BOT_LABEL = {"spot": "现货", "futures": "永续"}
 STRATEGY_LABEL = {
     "AtenMomentum": "AtenMomentum 日线动量",
+    "AtenMultiFactor": "AtenMultiFactor 多周期动量",
+    "AtenFundingCarryGuard": "AtenFundingCarryGuard 拥挤度熔断动量",
+    "AtenMeanReversion": "AtenMeanReversion 超卖均值回归",
 }
-# 与 user_data/strategies/research.py 中 AtenMomentum.risk_per_position 保持一致（API 不暴露该属性）
-STRATEGY_RISK = {"AtenMomentum": 0.035}
+# 与策略文件中 risk_per_position 保持一致（API 不暴露该属性）
+STRATEGY_RISK = {
+    "AtenMomentum": 0.035,
+    "AtenMultiFactor": 0.035,
+    "AtenFundingCarryGuard": 0.035,
+    "AtenMeanReversion": 0.02,
+}
 STRATEGY_RULES = {
     "AtenMomentum": "30 日涨幅 > 0 且收盘在 EMA50 上方、BTC 在 200 日均线上方时开多；"
                     "涨幅转负或跌破 EMA50 时平仓；只做多，按波动率分配仓位",
+    "AtenMultiFactor": "14/30/60 日复合动量 > 0、相对 BTC 强势且 BTC 在 200 日均线上方时开多；"
+                       "弱牛半仓，浮盈后启用 3×ATR 动态追踪止损",
+    "AtenFundingCarryGuard": "多周期动量框架 + 年化波动/暴涨/巨幅振幅熔断保护，高波动自动降仓",
+    "AtenMeanReversion": "4h 周期布林下轨 + RSI(14) < 28 放量止跌入场，回归中轨或 72 小时超时退出，2×ATR 止损",
 }
 
 

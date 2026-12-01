@@ -57,12 +57,26 @@ def main() -> None:
         pnl[x.normalize()] += t["profit_abs"] - realized_so_far
     equity = start + pnl.cumsum()
     ret = equity.pct_change().dropna()
-    sharpe = ret.mean() / ret.std() * np.sqrt(365)
+    sharpe = ret.mean() / ret.std() * np.sqrt(365) if ret.std() > 0 else 0.0
+    downside = ret[ret < 0]
+    sortino = ret.mean() / downside.std() * np.sqrt(365) if len(downside) > 1 and downside.std() > 0 else 0.0
     dd = (equity / equity.cummax() - 1).min()
-    years = (days[-1] - days[0]).days / 365
+    years = max(1 / 365, (days[-1] - days[0]).days / 365)
     cagr = (equity.iloc[-1] / start) ** (1 / years) - 1
+    wins = [t["profit_abs"] for t in trades if t["profit_abs"] > 0]
+    losses = [t["profit_abs"] for t in trades if t["profit_abs"] <= 0]
+    win_rate = len(wins) / len(trades) if trades else 0.0
+    profit_factor = sum(wins) / abs(sum(losses)) if losses and sum(losses) != 0 else float("inf")
+    max_consec_loss = cur_loss = 0
+    for t in sorted(trades, key=lambda x: x["close_date"]):
+        if t["profit_abs"] <= 0:
+            cur_loss += 1
+            max_consec_loss = max(max_consec_loss, cur_loss)
+        else:
+            cur_loss = 0
     print(f"区间 {days[0].date()} ~ {days[-1].date()}  期末权益 {equity.iloc[-1]:.0f}")
-    print(f"逐日盯市夏普 {sharpe:.2f}  年化 {cagr:.1%}  最大回撤 {dd:.1%}  Calmar {cagr / -dd:.2f}")
+    print(f"逐日盯市夏普 {sharpe:.2f}  Sortino {sortino:.2f}  年化 {cagr:.1%}  最大回撤 {dd:.1%}  Calmar {cagr / -dd:.2f}")
+    print(f"成交 {len(trades)} 笔  胜率 {win_rate:.1%}  盈亏比 {profit_factor:.2f}  最大连亏 {max_consec_loss} 笔")
     yearly = equity.resample("YE").last().pct_change()
     yearly.iloc[0] = equity.resample("YE").last().iloc[0] / start - 1
     print("分年收益：" + "  ".join(f"{d.year}:{v:+.1%}" for d, v in yearly.items()))
