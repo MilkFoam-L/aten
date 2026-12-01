@@ -1,13 +1,13 @@
-// Freqtrade REST API 客户端。两个机器人共用一套账号，令牌按机器人分别保存。
+// Freqtrade REST API 客户端。两个机器人共用站点账号（nginx 授权后浏览器自动携带）。
+import { toast } from "sonner"
+
 export const BOTS = [
   { id: "spot", label: "现货" },
   { id: "futures", label: "永续合约" },
 ] as const
 export type BotId = (typeof BOTS)[number]["id"]
 
-type Tokens = { access: string; refresh: string }
-const tokenKey = (bot: BotId) => `aten.token.${bot}`
-export const LOGOUT_EVENT = "aten:logout"
+export const BACKEND_EVENT = "aten:backend"
 
 export class ApiError extends Error {
   status: number
@@ -16,33 +16,6 @@ export class ApiError extends Error {
     this.status = status
   }
 }
-
-function loadTokens(bot: BotId): Tokens | null {
-  try {
-    return JSON.parse(localStorage.getItem(tokenKey(bot)) ?? "null")
-  } catch {
-    return null
-  }
-}
-
-function saveTokens(bot: BotId, tokens: Tokens | null) {
-  try {
-    if (tokens) localStorage.setItem(tokenKey(bot), JSON.stringify(tokens))
-    else localStorage.removeItem(tokenKey(bot))
-  } catch {
-    // 隐私模式下 localStorage 不可用：本次会话内仍可用内存态重新登录
-  }
-}
-
-export const isLoggedIn = () => BOTS.some((b) => loadTokens(b.id))
-
-export function logout() {
-  BOTS.forEach((b) => saveTokens(b.id, null))
-  window.dispatchEvent(new Event(LOGOUT_EVENT))
-}
-
-const basic = (user: string, pass: string) =>
-  "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(`${user}:${pass}`)))
 
 async function errorOf(res: Response) {
   let detail = res.statusText
@@ -55,55 +28,29 @@ async function errorOf(res: Response) {
   return new ApiError(res.status, typeof detail === "string" ? detail : JSON.stringify(detail))
 }
 
-/** 登录所有机器人；至少一个成功即算登录成功（其余机器人可能未启动）。 */
-export async function login(username: string, password: string) {
-  const results = await Promise.allSettled(
-    BOTS.map(async ({ id }) => {
-      const res = await fetch(`/ft/${id}/api/v1/token/login`, {
-        method: "POST",
-        headers: { Authorization: basic(username, password) },
-      })
-      if (!res.ok) throw await errorOf(res)
-      const d = await res.json()
-      saveTokens(id, { access: d.access_token, refresh: d.refresh_token })
-    })
-  )
-  if (results.some((r) => r.status === "fulfilled")) return
-  const err = (results[0] as PromiseRejectedResult).reason
-  if (err instanceof ApiError && err.status === 401) throw new ApiError(401, "用户名或密码错误")
-  throw new ApiError(0, "连不上机器人，请确认 docker compose 已启动")
-}
-
-async function refresh(bot: BotId, tokens: Tokens) {
-  const res = await fetch(`/ft/${bot}/api/v1/token/refresh`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${tokens.refresh}` },
-  })
-  if (!res.ok) return null
-  const next = { ...tokens, access: (await res.json()).access_token }
-  saveTokens(bot, next)
-  return next
-}
-
+// 与 Quanti 一致：进站时由 nginx auth_basic 授权，浏览器自动给同源请求带上该账号，
+// Freqtrade API 账号与站点账号相同（deploy.sh 用 .env 生成 htpasswd），前端不再单独登录。
 export async function api<T>(bot: BotId, path: string, init: RequestInit = {}): Promise<T> {
-  const tokens = loadTokens(bot)
-  if (!tokens) throw new ApiError(401, "未登录")
-  const call = (t: Tokens) =>
-    fetch(`/ft/${bot}/api/v1/${path}`, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...init.headers, Authorization: `Bearer ${t.access}` },
-    })
-  let res = await call(tokens)
-  if (res.status === 401) {
-    const next = await refresh(bot, tokens)
-    if (!next) {
-      logout()
-      throw new ApiError(401, "登录已过期")
-    }
-    res = await call(next)
-  }
+  const res = await fetch(`/ft/${bot}/api/v1/${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init.headers },
+  })
+  if (res.status === 401) throw new ApiError(401, "机器人 API 鉴权失败：站点账号与 .env 中 Freqtrade API 账号不一致")
   if (!res.ok) throw await errorOf(res)
   return res.json()
+}
+
+let online = false
+/** Freqtrade 后端是否可用；不可用时页面走浏览器内置模拟引擎 */
+export const isBackendOnline = () => online
+
+export async function probeBackend() {
+  const ok = (await allBots((b) => api<BotConfig>(b, "show_config"))).some((r) => r.data)
+  if (ok !== online) {
+    online = ok
+    window.dispatchEvent(new Event(BACKEND_EVENT))
+  }
+  return ok
 }
 
 export const post = <T>(bot: BotId, path: string, body?: unknown) =>
@@ -195,3 +142,9 @@ export async function allBots<T>(fn: (bot: BotId) => Promise<T>) {
 }
 
 export const botLabel = (bot: BotId) => BOTS.find((b) => b.id === bot)!.label
+
+/** 页面上「检测后端」按钮：重新探测并提示结果 */
+export const recheckBackend = () =>
+  probeBackend().then((ok) =>
+    ok ? toast.success("已连接 Freqtrade 后端") : toast.error("Freqtrade 后端未响应，请确认 docker compose 已启动")
+  )

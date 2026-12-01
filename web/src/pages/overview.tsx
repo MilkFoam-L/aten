@@ -13,7 +13,7 @@ import { Pnl } from "@/components/pnl"
 import { SignalBoard } from "@/components/signal-board"
 import { TradeTable, type BotTrade } from "@/components/trade-table"
 import { usePoll } from "@/hooks/use-poll"
-import { allBots, api, botLabel, BOTS, isLoggedIn, snapshot, type Daily, type Snapshot } from "@/lib/api"
+import { allBots, api, botLabel, BOTS, isBackendOnline, recheckBackend, snapshot, type Daily, type Snapshot } from "@/lib/api"
 import { money, pct } from "@/lib/format"
 import { getPaperDaily, getPaperSnapshot, PAPER_CHANGE_EVENT, paperRunStrategyScan } from "@/lib/paper-bot"
 
@@ -82,7 +82,7 @@ const equityConfig = {
 } satisfies ChartConfig
 
 function PerformanceCharts({ paperTick, startingTotal }: { paperTick: number; startingTotal: number }) {
-  const authed = isLoggedIn()
+  const authed = isBackendOnline()
   const daily = usePoll(
     () =>
       allBots((b) => (authed ? api<Daily>(b, "daily?timescale=30") : Promise.resolve(getPaperDaily(b, 30)))),
@@ -173,7 +173,7 @@ function PerformanceCharts({ paperTick, startingTotal }: { paperTick: number; st
 }
 
 export function OverviewPage() {
-  const authed = isLoggedIn()
+  const authed = isBackendOnline()
   const [paperTick, setPaperTick] = useState(0)
   const [scanning, setScanning] = useState(false)
 
@@ -223,9 +223,9 @@ export function OverviewPage() {
               <ScanSearchIcon data-icon="inline-start" />
               {scanning ? "扫描中…" : "执行策略扫描"}
             </Button>
-            <Button size="sm" nativeButton={false} render={<a href="#/login" />}>
+            <Button size="sm" onClick={recheckBackend}>
               <PlugZapIcon data-icon="inline-start" />
-              连接 Freqtrade
+              检测 Freqtrade 后端
             </Button>
           </div>
         </div>

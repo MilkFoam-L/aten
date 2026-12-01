@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Pnl } from "@/components/pnl"
-import { botLabel, isLoggedIn, post, type BotId, type Trade } from "@/lib/api"
+import { botLabel, isBackendOnline, post, type BotId, type Trade } from "@/lib/api"
 import { dateTime, enterTag, exitReason, pairLabel, price, since } from "@/lib/format"
 import { paperCloseTrade } from "@/lib/paper-bot"
 
@@ -63,7 +63,7 @@ export function TradeTable({
     if (!exiting) return
     setBusy(true)
     try {
-      if (isLoggedIn()) {
+      if (isBackendOnline()) {
         await post(exiting.bot, "forceexit", { tradeid: String(exiting.trade_id), ordertype: "market" })
       } else {
         await paperCloseTrade(exiting.bot, exiting.trade_id, "force_exit")

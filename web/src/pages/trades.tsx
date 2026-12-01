@@ -9,14 +9,14 @@ import { BotFilter, type BotFilterValue } from "@/components/bot-filter"
 import { Pnl } from "@/components/pnl"
 import { TradeTable, type BotTrade } from "@/components/trade-table"
 import { usePoll } from "@/hooks/use-poll"
-import { allBots, api, isLoggedIn, type Trade } from "@/lib/api"
+import { allBots, api, isBackendOnline, type Trade } from "@/lib/api"
 import { money, pct } from "@/lib/format"
 import { getPaperSnapshot, getPaperTrades, PAPER_CHANGE_EVENT } from "@/lib/paper-bot"
 
 type History = { trades: Trade[] }
 
 export function TradesPage() {
-  const authed = isLoggedIn()
+  const authed = isBackendOnline()
   const [bot, setBot] = useState<BotFilterValue>("all")
   const [paperTick, setPaperTick] = useState(0)
 

@@ -5,7 +5,7 @@
  * - 实时拉取币安最新市场价格计算持仓浮动盈亏与止损距离；
  * - 支持真实策略扫描（AtenMomentum / AtenMultiFactor / AtenFundingCarryGuard / AtenMeanReversion）；
  * - 支持手动模拟开多 / 开空 / 市价平仓、在线修改策略与风控参数、启停与日志审计；
- * - 状态持久化在 localStorage，随时可一键切换登录真实 Docker Freqtrade 后端。
+ * - 状态持久化在 localStorage，Freqtrade 后端在线时自动切换到真实后端。
  */
 
 import type { Balance, BotConfig, BotId, Daily, Profit, Snapshot, Trade } from "@/lib/api"

@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { BotFilter } from "@/components/bot-filter"
 import { usePoll } from "@/hooks/use-poll"
-import { api, isLoggedIn, type BotConfig, type BotId, type Candles, type Trade } from "@/lib/api"
+import { api, isBackendOnline, type BotConfig, type BotId, type Candles, type Trade } from "@/lib/api"
 import { ATEN_CORE_SYMBOLS, fetchKlines } from "@/lib/binance"
 import { pairLabel, pct, price } from "@/lib/format"
 import { assessDailyQuant } from "@/lib/indicators"
@@ -40,7 +40,7 @@ function classify(held: boolean, bull: boolean, ret: number | null, close: numbe
 }
 
 async function loadSignals(bot: BotId): Promise<{ btc: Btc; rows: Row[]; date: string }> {
-  if (!isLoggedIn()) {
+  if (!isBackendOnline()) {
     const heldSyms = new Set(getPaperTrades(bot).open.map((t) => pairToBinanceSymbol(t.pair)))
     const res = await Promise.all(
       ATEN_CORE_SYMBOLS.map((sym) =>

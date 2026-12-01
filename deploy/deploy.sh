@@ -15,6 +15,12 @@ rsync -az --delete \
   ./ "$SSH_HOST:$APP/"
 ssh "$SSH_HOST" "set -e; cd $APP
   test -f .env || { echo '缺少 $APP/.env，先按 .env.example 创建'; exit 1; }
+  # 站点门禁账号 = .env 里的 Freqtrade API 账号（htpasswd 只存 apr1 哈希，密码经 stdin 不进进程参数）
+  u=\$(grep -E '^FREQTRADE__API_SERVER__USERNAME=' .env | cut -d= -f2-)
+  p=\$(grep -E '^FREQTRADE__API_SERVER__PASSWORD=' .env | cut -d= -f2-)
+  test -n \"\$u\" -a -n \"\$p\" || { echo '.env 缺少 FREQTRADE__API_SERVER__USERNAME/PASSWORD'; exit 1; }
+  printf '%s:%s\\n' \"\$u\" \"\$(printf '%s' \"\$p\" | openssl passwd -apr1 -stdin)\" > /etc/nginx/.htpasswd-aten
+  chmod 644 /etc/nginx/.htpasswd-aten
   sed 's/aten.example.com/$DOMAIN/g' deploy/nginx/aten.conf > /etc/nginx/conf.d/aten.conf
   nginx -t && systemctl reload nginx
   docker compose -p aten -f deploy/docker-compose.prod.yml up -d --remove-orphans

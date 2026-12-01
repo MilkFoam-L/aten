@@ -28,7 +28,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usePoll } from "@/hooks/use-poll"
-import { allBots, api, botLabel, BOTS, isLoggedIn, post, type BotConfig, type BotId } from "@/lib/api"
+import { allBots, api, botLabel, BOTS, isBackendOnline, recheckBackend, post, type BotConfig, type BotId } from "@/lib/api"
 import { money, pct } from "@/lib/format"
 import {
   getPaperBot,
@@ -302,7 +302,7 @@ function LogBadge({ level }: { level: BotLog["level"] }) {
 }
 
 export function BotsPage() {
-  const authed = isLoggedIn()
+  const authed = isBackendOnline()
   const [paperTick, setPaperTick] = useState(0)
   const [pending, setPending] = useState<Action | null>(null)
   const [busy, setBusy] = useState(false)
@@ -374,7 +374,7 @@ export function BotsPage() {
               <CardDescription className="mt-1">
                 {authed
                   ? "所有操作直接下发至 Freqtrade REST API（:8080 现货 / :8081 永续）。"
-                  : "无需 Docker 即可演练双机器人策略扫描、风控热调与实盘模拟下单；需要托管真实自动交易时启动 docker compose up -d 并登录连接即可。"}
+                  : "无需 Docker 即可演练双机器人策略扫描、风控热调与实盘模拟下单；需要托管真实自动交易时启动 docker compose up -d 后自动连接。"}
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -391,9 +391,9 @@ export function BotsPage() {
                     <RotateCcwIcon data-icon="inline-start" />
                     重置模拟账户
                   </Button>
-                  <Button size="sm" nativeButton={false} render={<a href="#/login" />}>
+                  <Button size="sm" onClick={recheckBackend}>
                     <PlugZapIcon data-icon="inline-start" />
-                    登录真实 Freqtrade 后端
+                    检测 Freqtrade 后端
                   </Button>
                 </>
               )}

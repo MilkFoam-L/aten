@@ -8,12 +8,11 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppSidebar, NAV, type Route } from "@/components/app-sidebar"
 import { usePoll } from "@/hooks/use-poll"
-import { allBots, api, isLoggedIn, LOGOUT_EVENT, type BotConfig } from "@/lib/api"
+import { allBots, api, BACKEND_EVENT, isBackendOnline, probeBackend, type BotConfig } from "@/lib/api"
 import { PrefsProvider } from "@/lib/prefs"
-import { LoginPage } from "@/pages/login"
 
 // 页面按需加载：recharts / lightweight-charts 体积大，不压首屏
-const PAGES: Record<Exclude<Route, "login">, React.ComponentType> = {
+const PAGES: Record<Route, React.ComponentType> = {
   market: lazy(() => import("@/pages/market").then((m) => ({ default: m.MarketPage }))),
   chart: lazy(() => import("@/pages/chart").then((m) => ({ default: m.ChartPage }))),
   quant: lazy(() => import("@/pages/quant").then((m) => ({ default: m.QuantLabPage }))),
@@ -24,7 +23,6 @@ const PAGES: Record<Exclude<Route, "login">, React.ComponentType> = {
 
 const readRoute = (authed: boolean): Route => {
   const raw = location.hash.replace(/^#\//, "").split("?")[0]
-  if (raw === "login") return "login"
   if (raw in PAGES) return raw as Route
   return authed ? "overview" : "market"
 }
@@ -39,7 +37,7 @@ function useRoute(authed: boolean) {
   return route
 }
 
-/** 任一机器人是实盘就醒目标红，避免把真钱当模拟；未接后端时显示本地模拟引擎并可一键登录 Freqtrade */
+/** 任一机器人是实盘就醒目标红，避免把真钱当模拟；未接后端时显示本地模拟引擎 */
 function ModeBadge({ authed }: { authed: boolean }) {
   const cfgs = usePoll(
     () => (authed ? allBots((b) => api<BotConfig>(b, "show_config")) : Promise.resolve([])),
@@ -48,8 +46,8 @@ function ModeBadge({ authed }: { authed: boolean }) {
   )
   if (!authed) {
     return (
-      <Badge variant="secondary" render={<a href="#/login" />} title="当前使用本地模拟引擎（实时币安行情），点击连接真实 Freqtrade 后端">
-        本地模拟引擎 · 登录后端
+      <Badge variant="secondary" title="Freqtrade 后端未启动或不可达，当前使用本地模拟引擎（实时币安行情）">
+        本地模拟引擎
       </Badge>
     )
   }
@@ -65,11 +63,10 @@ function ModeBadge({ authed }: { authed: boolean }) {
   )
 }
 
-function Shell({ authed, onAuthed }: { authed: boolean; onAuthed: () => void }) {
+function Shell({ authed }: { authed: boolean }) {
   const route = useRoute(authed)
-  const isLogin = route === "login"
-  const Page = !isLogin ? PAGES[route] : null
-  const label = isLogin ? "连接 Freqtrade 后端" : (NAV.find((n) => n.route === route)?.label ?? "实时行情")
+  const Page = PAGES[route]
+  const label = NAV.find((n) => n.route === route)?.label ?? "实时行情"
 
   return (
     <SidebarProvider>
@@ -84,17 +81,9 @@ function Shell({ authed, onAuthed }: { authed: boolean; onAuthed: () => void }) 
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
-          {isLogin ? (
-            <LoginPage
-              embedded
-              onDone={() => {
-                onAuthed()
-                window.location.hash = "#/overview"
-              }}
-            />
-          ) : (
-            <Suspense fallback={<Skeleton className="h-96 w-full" />}>{Page && <Page />}</Suspense>
-          )}
+          <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+            <Page />
+          </Suspense>
         </main>
       </SidebarInset>
     </SidebarProvider>
@@ -102,17 +91,22 @@ function Shell({ authed, onAuthed }: { authed: boolean; onAuthed: () => void }) 
 }
 
 export function App() {
-  const [authed, setAuthed] = useState(isLoggedIn)
+  const [authed, setAuthed] = useState(isBackendOnline)
   useEffect(() => {
-    const on = () => setAuthed(false)
-    window.addEventListener(LOGOUT_EVENT, on)
-    return () => window.removeEventListener(LOGOUT_EVENT, on)
+    const on = () => setAuthed(isBackendOnline())
+    window.addEventListener(BACKEND_EVENT, on)
+    void probeBackend()
+    const timer = window.setInterval(() => void probeBackend(), 30_000)
+    return () => {
+      window.removeEventListener(BACKEND_EVENT, on)
+      window.clearInterval(timer)
+    }
   }, [])
 
   return (
     <PrefsProvider>
       <TooltipProvider>
-        <Shell authed={authed} onAuthed={() => setAuthed(true)} />
+        <Shell authed={authed} />
         <Toaster position="top-center" />
       </TooltipProvider>
     </PrefsProvider>

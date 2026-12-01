@@ -38,7 +38,7 @@ Aten 是 A 股量化系统 [Quanti](https://github.com/coo-moon/quanti) 的加�
 | Web 控制台 | 总览（权益 / 每日盈亏 / 持仓）、持仓与交易（可市价平仓，二次确认）、K 线（指标 + 成交标记）、机器人启停 |
 | 体验细节 | 深浅色主题、绿涨红跌 / 红涨绿跌一键切换、移动端适配、实盘时顶栏醒目红色提示、页面按需加载 |
 | QQ 推送 | 开平仓成交、启动 / 异常、连续 5 分钟离线与恢复、每天 08:15「每日决策」（BTC 牛熊、各币信号与操作原因、权益与持仓）；同一事件只推一次 |
-| 安全 | 密钥只走 `.env`；API 只绑 `127.0.0.1`；HTTPS + HSTS + 严格 CSP；登录接口限流 |
+| 安全 | 密钥只走 `.env`；API 只绑 `127.0.0.1`；HTTPS + HSTS + 严格 CSP；进站 nginx 账号密码授权 + 限流 |
 
 <details>
 <summary>更多截图</summary>
@@ -77,7 +77,7 @@ docker compose up -d            # 启动现货 / 永续机器人（dry-run）与
 
 cd web
 npm install
-npm run dev                     # http://localhost:5173 ，用 .env 中的账号登录
+npm run dev                     # http://localhost:5173 ，本地免登录，代理自动带 .env 中的 API 账号
 ```
 
 开发时 Vite 会把 `/ft/<bot>/*` 代理到对应机器人（见 `web/vite.config.ts`），无需配置 CORS。

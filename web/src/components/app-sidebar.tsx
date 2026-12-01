@@ -6,8 +6,6 @@ import {
   FlaskConicalIcon,
   LayoutDashboardIcon,
   ListOrderedIcon,
-  LogInIcon,
-  LogOutIcon,
   MoonIcon,
   SunIcon,
 } from "lucide-react"
@@ -25,7 +23,6 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { useTheme } from "@/components/theme-provider"
-import { logout } from "@/lib/api"
 import { usePrefs } from "@/lib/prefs"
 
 export const MARKET_NAV = [
@@ -41,7 +38,7 @@ export const BOT_NAV = [
 ] as const
 
 export const NAV = [...MARKET_NAV, ...BOT_NAV] as const
-export type Route = (typeof NAV)[number]["route"] | "login"
+export type Route = (typeof NAV)[number]["route"]
 
 export function AppSidebar({ route, authed }: { route: Route; authed: boolean }) {
   const { theme, setTheme } = useTheme()
@@ -123,19 +120,6 @@ export function AppSidebar({ route, authed }: { route: Route; authed: boolean })
                 )}
               </span>
             </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            {authed ? (
-              <SidebarMenuButton tooltip="退出机器人登录" onClick={logout}>
-                <LogOutIcon />
-                <span>退出登录</span>
-              </SidebarMenuButton>
-            ) : (
-              <SidebarMenuButton tooltip="登录 Freqtrade 机器人" render={<a href="#/login" />}>
-                <LogInIcon />
-                <span>登录机器人</span>
-              </SidebarMenuButton>
-            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
