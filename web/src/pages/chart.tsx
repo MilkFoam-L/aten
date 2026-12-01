@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RealtimeCandleChart, type IndicatorPrefs } from "@/components/realtime-candle-chart"
 import type { Trade } from "@/lib/api"
@@ -48,6 +49,10 @@ import {
   PAPER_CHANGE_EVENT,
   paperOpenTrade,
 } from "@/lib/paper-bot"
+
+// 切周期秒出图：按 市场:币种:周期 缓存 K 线，先显示缓存再后台刷新
+const klineCache = new Map<string, Ohlcv[]>()
+const prefetching = new Set<string>()
 
 function readHashQuery(): { symbol?: string; market?: MarketKind } {
   const raw = location.hash.split("?")[1]
@@ -161,7 +166,10 @@ export function ChartPage() {
   })
 
   const klineKey = `${market}:${symbol}:${interval}:${reloadNonce}`
-  const loading = klineLoadedKey !== klineKey
+  const cachedBars = klineCache.get(`${market}:${symbol}:${interval}`)
+  // 请求未回来时先画缓存，没缓存才显示加载态
+  const loading = klineLoadedKey !== klineKey && !cachedBars
+  const shownBars = klineLoadedKey !== klineKey && cachedBars ? cachedBars : bars
 
   useEffect(() => {
     const onPaper = () => setPaperTick((n) => n + 1)
@@ -192,13 +200,26 @@ export function ChartPage() {
   // 1. 最优先拉取主 K 线（不等待其他任何请求，秒出图！）
   useEffect(() => {
     const ac = new AbortController()
+    const cacheKey = `${market}:${symbol}:${interval}`
     fetchKlines(market, symbol, interval, 300, ac.signal)
       .then((klines) => {
         if (ac.signal.aborted) return
+        klineCache.set(cacheKey, klines)
         setError(null)
         setLiveBar(null)
         setBars(klines)
         setKlineLoadedKey(klineKey)
+        // 后台预取其余周期，之后切换直接命中缓存
+        for (const iv of INTERVALS) {
+          const k = `${market}:${symbol}:${iv.value}`
+          if (klineCache.has(k) || prefetching.has(k)) continue
+          prefetching.add(k)
+          // 不挂 ac.signal：用户快速连点周期时预取也要跑完
+          fetchKlines(market, symbol, iv.value, 300)
+            .then((list) => klineCache.set(k, list))
+            .catch(() => {})
+            .finally(() => prefetching.delete(k))
+        }
       })
       .catch((err: Error) => {
         if (ac.signal.aborted) return
@@ -632,7 +653,20 @@ export function ChartPage() {
               ) : loading && bars.length === 0 ? (
                 <Skeleton className="h-[540px] w-full" />
               ) : (
-                <RealtimeCandleChart bars={bars} liveBar={liveBar} indicators={indicators} trades={symbolTrades} />
+                <div className="relative">
+                  {/* 新周期数据回来前不画推流，避免把上一周期的实时 K 线画到这张图上 */}
+                  <RealtimeCandleChart
+                    bars={shownBars}
+                    liveBar={klineLoadedKey === klineKey ? liveBar : null}
+                    indicators={indicators}
+                    trades={symbolTrades}
+                  />
+                  {loading && (
+                    <div className="absolute inset-0 grid place-items-center bg-background/40" aria-live="polite">
+                      <Spinner className="size-6" aria-label="正在加载 K 线" />
+                    </div>
+                  )}
+                </div>
               )}
             </CardContent>
           </Card>

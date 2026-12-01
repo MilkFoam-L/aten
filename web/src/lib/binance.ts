@@ -97,7 +97,9 @@ async function fetchBinanceJson<T>(market: MarketKind, path: string, signal?: Ab
   for (let i = 0; i < bases.length; i++) {
     const base = bases[i]
     try {
-      const res = await fetch(`${base}${path}`, { signal })
+      // 首选线路卡住时 6 秒内放弃，回退另一条线路
+      const sig = i === 0 ? AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(6000)]) : signal
+      const res = await fetch(`${base}${path}`, { signal: sig })
       const ct = res.headers.get("content-type") ?? ""
       if (!res.ok) {
         // 400 / 404 属于业务参数错误（例如现货无某合约币种），直接抛出不切线路
