@@ -7,8 +7,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { BotFilter } from "@/components/bot-filter"
 import { usePoll } from "@/hooks/use-poll"
-import { api, type BotConfig, type BotId, type Candles, type Trade } from "@/lib/api"
+import { api, isLoggedIn, type BotConfig, type BotId, type Candles, type Trade } from "@/lib/api"
+import { ATEN_CORE_SYMBOLS, fetchKlines } from "@/lib/binance"
 import { pairLabel, pct, price } from "@/lib/format"
+import { assessDailyQuant } from "@/lib/indicators"
+import { getPaperTrades, pairToBinanceSymbol } from "@/lib/paper-bot"
 
 type State = "入场" | "持有" | "离场信号" | "观望" | "数据不足"
 type Row = { pair: string; close: number; ret: number | null; gap: number | null; state: State; why: string }
@@ -37,6 +40,38 @@ function classify(held: boolean, bull: boolean, ret: number | null, close: numbe
 }
 
 async function loadSignals(bot: BotId): Promise<{ btc: Btc; rows: Row[]; date: string }> {
+  if (!isLoggedIn()) {
+    const heldSyms = new Set(getPaperTrades(bot).open.map((t) => pairToBinanceSymbol(t.pair)))
+    const res = await Promise.all(
+      ATEN_CORE_SYMBOLS.map((sym) =>
+        fetchKlines(bot, sym, "1d", 220)
+          .then((bars) => ({ sym, bars }))
+          .catch(() => null)
+      )
+    )
+    const valid = res.filter((x): x is NonNullable<typeof x> => x != null && x.bars.length > 0)
+    const btcBars = valid.find((v) => v.sym === "BTCUSDT")?.bars
+    let btc: Btc = null
+    let date = ""
+    if (btcBars && btcBars.length >= 200) {
+      const closed = btcBars.filter((k) => k.closed !== false)
+      const src = closed.length >= 200 ? closed : btcBars
+      const lastBar = src.at(-1)!
+      const sma200 = src.slice(-200).reduce((a, b) => a + b.close, 0) / 200
+      btc = { close: lastBar.close, sma: sma200, bull: lastBar.close > sma200 }
+      date = new Date(lastBar.time * 1000).toISOString().slice(0, 10)
+    }
+    const rows: Row[] = valid.map(({ sym, bars }) => {
+      const closed = bars.filter((k) => k.closed !== false)
+      const last = (closed.at(-1) ?? bars.at(-1))!
+      const assess = assessDailyQuant(bars, btc?.bull ?? false)
+      const [state, why] = classify(heldSyms.has(sym), btc?.bull ?? false, assess.ret30, last.close, assess.ema50)
+      const pair = bot === "futures" ? `${sym.slice(0, -4)}/USDT:USDT` : `${sym.slice(0, -4)}/USDT`
+      return { pair, close: last.close, ret: assess.ret30, gap: assess.ema50Gap, state, why }
+    })
+    return { btc, rows, date }
+  }
+
   const [cfg, open, wl] = await Promise.all([
     api<BotConfig>(bot, "show_config"),
     api<Trade[]>(bot, "status"),

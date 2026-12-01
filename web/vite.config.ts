@@ -17,11 +17,23 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: Object.fromEntries(
-      Object.entries(BOTS).map(([id, target]) => [
-        `/ft/${id}`,
-        { target, changeOrigin: true, rewrite: (p: string) => p.replace(`/ft/${id}`, "") },
-      ])
-    ),
+    proxy: {
+      ...Object.fromEntries(
+        Object.entries(BOTS).map(([id, target]) => [
+          `/ft/${id}`,
+          { target, changeOrigin: true, rewrite: (p: string) => p.replace(`/ft/${id}`, "") },
+        ])
+      ),
+      "/bn-spot": {
+        target: "https://api.binance.com",
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/bn-spot/, ""),
+      },
+      "/bn-fapi": {
+        target: "https://fapi.binance.com",
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/bn-fapi/, ""),
+      },
+    },
   },
 })

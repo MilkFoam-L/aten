@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { login } from "@/lib/api"
 
-export function LoginPage({ onDone }: { onDone: () => void }) {
+export function LoginPage({ onDone, embedded = false }: { onDone: () => void; embedded?: boolean }) {
   const [username, setUsername] = useState("admin")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
@@ -28,11 +28,20 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="grid min-h-svh place-items-center bg-[radial-gradient(ellipse_at_top,var(--accent),transparent_60%)] p-4">
-      <Card className="w-full max-w-sm">
+    <div
+      className={
+        embedded
+          ? "grid min-h-[65svh] place-items-center p-4"
+          : "grid min-h-svh place-items-center bg-[radial-gradient(ellipse_at_top,var(--accent),transparent_60%)] p-4"
+      }
+    >
+      <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-xl">登录 Aten</CardTitle>
-          <CardDescription>使用 .env 里的 Freqtrade API 账号，现货和合约机器人共用。</CardDescription>
+          <CardTitle className="text-xl">连接 Freqtrade 机器人后端</CardTitle>
+          <CardDescription>
+            使用项目根目录 <code className="rounded bg-muted px-1">.env</code> 中配置的账号登录（需先启动{" "}
+            <code className="rounded bg-muted px-1">docker compose up -d</code>）。未启动 Docker 时可直接返回使用内置本地模拟引擎。
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit}>
@@ -54,14 +63,19 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
                 />
                 {error && <FieldError>{error}</FieldError>}
               </Field>
-              <Button type="submit" disabled={busy}>
-                {busy && <Spinner data-icon="inline-start" />}
-                登录
-              </Button>
+              <div className="flex flex-col gap-2">
+                <Button type="submit" disabled={busy}>
+                  {busy && <Spinner data-icon="inline-start" />}
+                  登录 Freqtrade
+                </Button>
+                <Button type="button" variant="outline" nativeButton={false} render={<a href="#/bots" />}>
+                  返回本地模拟机器人控制台
+                </Button>
+              </div>
             </FieldGroup>
           </form>
         </CardContent>
       </Card>
-    </main>
+    </div>
   )
 }

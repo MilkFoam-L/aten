@@ -17,8 +17,9 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Pnl } from "@/components/pnl"
-import { botLabel, post, type BotId, type Trade } from "@/lib/api"
+import { botLabel, isLoggedIn, post, type BotId, type Trade } from "@/lib/api"
 import { dateTime, enterTag, exitReason, pairLabel, price, since } from "@/lib/format"
+import { paperCloseTrade } from "@/lib/paper-bot"
 
 export type BotTrade = Trade & { bot: BotId }
 
@@ -62,7 +63,11 @@ export function TradeTable({
     if (!exiting) return
     setBusy(true)
     try {
-      await post(exiting.bot, "forceexit", { tradeid: String(exiting.trade_id), ordertype: "market" })
+      if (isLoggedIn()) {
+        await post(exiting.bot, "forceexit", { tradeid: String(exiting.trade_id), ordertype: "market" })
+      } else {
+        await paperCloseTrade(exiting.bot, exiting.trade_id, "force_exit")
+      }
       toast.success(`已提交平仓：${pairLabel(exiting.pair)}`)
       onChanged?.()
     } catch (e) {

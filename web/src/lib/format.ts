@@ -42,12 +42,19 @@ const EXIT_REASON: Record<string, string> = {
   force_exit: "控制台手动平仓",
   emergency_exit: "紧急平仓",
   liquidation: "被交易所强制平仓",
+  time_stop_72h: "72 小时超时退出",
 }
 export const exitReason = (r: string | null | undefined) => (r ? (EXIT_REASON[r] ?? r) : "—")
 
 const ENTER_TAG: Record<string, string> = {
   tsmom_up: "30 日涨幅为正且在 EMA50 上方",
   tsmom_down: "30 日涨幅为负且在 EMA50 下方",
+  multifactor_up: "多周期复合动量向上且强于 BTC",
+  carry_guard_up: "通过波动率/振幅熔断的动量入场",
+  mean_rev_oversold: "布林下轨 + RSI 超卖放量止跌",
+  manual_long: "K 线终端手动模拟开多",
+  manual_short: "K 线终端手动模拟开空",
+  manual_sim: "手动模拟下单",
   donchian_up: "突破通道上轨",
   donchian_down: "跌破通道下轨",
   ema_up: "均线金叉",
