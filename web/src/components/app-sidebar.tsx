@@ -51,9 +51,7 @@ export function AppSidebar({ route, authed }: { route: Route; authed: boolean })
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<a href={authed ? "#/overview" : "#/market"} />}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-md bg-sidebar-primary font-semibold text-sidebar-primary-foreground">
-                A
-              </div>
+              <img src="/logo.svg" alt="" width={32} height={32} className="size-8 shrink-0 rounded-[7px] shadow-sm" />
               <div className="grid flex-1 text-left leading-tight">
                 <span className="font-semibold tracking-tight">Aten</span>
                 <span className="text-xs text-muted-foreground">加密量化 · 实时行情</span>
